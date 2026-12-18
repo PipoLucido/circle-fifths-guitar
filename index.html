@@ -56,7 +56,7 @@ input[type=range]{accent-color:var(--amber)}
 <section class="right">
  <div class="row" id="modes"></div>
  <div class="row" id="subs" style="display:none"></div>
- <div class="row"><label>Key <select id="key"></select></label><label>Capo <select id="capo"></select></label><label>Pattern <select id="style"><option value="arp">Arpeggio</option><option value="strum">Strum</option><option value="pulse">Slow roll</option><option value="gallop">Gallop (muted)</option><option value="chug">Chug (muted)</option></select></label><label>Tab FX <select id="fx"><option value="both">Animation + color</option><option value="anim">Animation only</option><option value="color">Color only</option><option value="off">Off</option></select></label><label><input type="checkbox" id="drone"> Drone</label></div>
+ <div class="row"><label>Key <select id="key"></select></label><label>Capo <select id="capo"></select></label><label>Pattern <select id="style"><option value="rhy">Mode rhythm</option><option value="arp">Arpeggio</option><option value="strum">Strum</option><option value="pulse">Slow roll</option><option value="gallop">Gallop (muted)</option><option value="chug">Chug (muted)</option></select></label><label>Tab FX <select id="fx"><option value="both">Animation + color</option><option value="anim">Animation only</option><option value="color">Color only</option><option value="off">Off</option></select></label><label><input type="checkbox" id="drone"> Drone</label></div>
  <div class="row" id="freerow" style="display:none"><label>Scale <select id="fscale"></select></label><span class="row" id="fq" style="margin:0"></span></div>
  <div id="scale"></div><div id="notes"></div>
  <div class="row" id="tempos"></div>
@@ -73,6 +73,7 @@ const ORDER=[0,7,2,9,4,11,6,1,8,3,10,5], TUNE=[40,45,50,55,59,64], SUF={maj:'',m
 const OPEN={C:[-1,3,2,0,1,0],D:[-1,-1,0,2,3,2],E:[0,2,2,1,0,0],G:[3,2,0,0,0,3],A:[-1,0,2,2,2,0],Am:[-1,0,2,2,1,0],Dm:[-1,-1,0,2,3,1],Em:[0,2,2,0,0,0],A7:[-1,0,2,0,2,0],B7:[-1,2,1,2,0,2],D7:[-1,-1,0,2,1,2],E7:[0,2,0,1,0,0],G7:[3,2,0,0,0,1],C7:[-1,3,2,3,1,0],E5:[0,2,2,-1,-1,-1],A5:[-1,0,2,2,-1,-1],D5:[-1,-1,0,2,3,-1],Cmaj7:[-1,3,2,0,0,0],Dm7:[-1,-1,0,2,1,1],Em7:[0,2,0,0,0,0],Am7:[-1,0,2,0,1,0],Gmaj7:[3,2,0,0,0,2],Dmaj7:[-1,-1,0,2,2,2],Amaj7:[-1,0,2,1,2,0],Fmaj7:[-1,-1,3,2,1,0]};
 const EF={maj:[0,2,2,1,0,0],m:[0,2,2,0,0,0],'7':[0,2,0,1,0,0],m7:[0,2,0,0,0,0],maj7:[0,2,1,1,0,0],pw:[0,2,2,-1,-1,-1]}, AF={maj:[-1,0,2,2,2,0],m:[-1,0,2,2,1,0],'7':[-1,0,2,0,2,0],m7:[-1,0,2,0,1,0],maj7:[-1,0,2,1,2,0],pw:[-1,0,2,2,-1,-1]};
 // voc: [semitones from tonic, quality, roman]; tr: likely next chords per chord
+const RP=(str,sd=1,sw=0)=>({p:str.split(' '),sd,sw});
 const PW=[[0,'pw','i5'],[3,'pw','♭III5'],[5,'pw','IV5'],[7,'pw','V5'],[8,'pw','♭VI5'],[10,'pw','♭VII5']],TRM={0:[10,3,8,5],3:[10,0,5],5:[0,10,3],7:[0,8],8:[10,7,0],10:[0,8,3]},AEO=[0,2,3,5,7,8,10];
 const MODES={
  medieval:{label:'Medieval',scale:'Dorian',iv:[0,2,3,5,7,9,10],key:2,style:'arp',tempos:[['Slow',60],['Normal',80],['Dance',108]],
@@ -107,15 +108,27 @@ const MODES={
   {n:'The Trooper style',note:'Fast galloping power chords in E minor.',scale:'Aeolian (E minor)',iv:AEO,key:4,style:'gallop',dist:true,tempos:[['Half',84],['Normal',120],['Galloping',160]],voc:PW,tr:TRM,pre:[[0,10,8,10],[0,3,10,0,8],[0,10,0,8]],arp:[0,1,2,1,0,1,2,1]},
   {n:'Run to the Hills style',note:'Driving A minor gallop.',scale:'Aeolian (A minor)',iv:AEO,key:9,style:'gallop',dist:true,tempos:[['Driving',130],['Fast',150],['Run',170]],voc:PW,tr:TRM,pre:[[0,3,5,10],[0,10,3,5],[0,8,10,0]],arp:[0,1,2,1,0,1,2,1]},
   {n:'Number of the Beast style',note:'Mid-tempo palm-muted chug.',scale:'Aeolian (A minor)',iv:AEO,key:9,style:'chug',dist:true,tempos:[['Slow',90],['Mid',110],['Push',130]],voc:PW,tr:TRM,pre:[[0,10,5,0],[0,5,10,0],[0,3,10,5,0]],arp:[0,1,2,1,0,1,2,1]},
-  {n:'Fear of the Dark style',note:'Clean minor arpeggio intro in E minor.',scale:'Aeolian (E minor)',iv:AEO,key:4,style:'arp',dist:false,tempos:[['Slow',70],['Normal',92],['Lively',112]],
+  {n:'Fear of the Dark style',note:'Clean minor arpeggio intro in E minor.',scale:'Aeolian (E minor)',iv:AEO,key:4,style:'rhy',dist:false,tempos:[['Slow',70,'a'],['Normal',92,'b'],['Lively',112,'c']],rh:{a:RP('b 1 2 t 2 1 2 t'),b:RP('b 2 t 2 1 2 t 1'),c:RP('b c C 1 c C t c')},
    voc:[[0,'m','i'],[3,'maj','♭III'],[5,'m','iv'],[7,'m','v'],[8,'maj','♭VI'],[10,'maj','♭VII']],tr:TRM,pre:[[0,10,3,10],[0,8,10,0],[0,3,10,7]],arp:[0,2,3,1,2,3,1,2]},
-  {n:'Hallowed style (slow, heavy)',note:'Slow dark power chords in D minor.',scale:'Aeolian (D minor)',iv:AEO,key:2,style:'pulse',dist:true,tempos:[['Doom',50],['Slow',62],['Mid',76]],voc:PW,tr:TRM,pre:[[0,8,10,0],[0,3,8,10],[0,10,8,7]],arp:[0,1,2,1,0,1,2,1]}
+  {n:'Hallowed style (slow, heavy)',note:'Slow dark power chords in D minor.',scale:'Aeolian (D minor)',iv:AEO,key:2,style:'rhy',dist:true,tempos:[['Doom',50,'a'],['Slow',62,'b'],['Mid',76,'c']],rh:{a:RP('C . . . . . . .'),b:RP('C . . . b . m m'),c:RP('C . m . C . m m')},voc:PW,tr:TRM,pre:[[0,8,10,0],[0,3,8,10],[0,10,8,7]],arp:[0,1,2,1,0,1,2,1]}
  ]}
 };
+const RH={
+ medieval:{t:'abc',rh:{a:RP('b+f . . 2 t . 1 .'),b:RP('b+f . t 2 b . t 1',1,.1),c:RP('b+f . t f t 2',1,.18)}},
+ dark:{t:'abc',rh:{a:RP('b . . . 2 . 1 .'),b:RP('b 2 t 1 b . t .'),c:RP('b t 2 t b t 1 t')}},
+ england:{t:'abc',rh:{a:RP('b 2 t 1 t 2'),b:RP('b . C . C .'),c:RP('b . C f . C',1,.2)}},
+ classic:{t:'abc',rh:{a:RP('b . C . 1 .'),b:RP('b t 2 t b t 2 t'),c:RP('b 1 2 t 2 1 2 t b 1 2 t 2 1 2 t',.5)}},
+ andean:{t:'abc',rh:{a:RP('b 2 1 t 1 2 1 t'),b:RP('B . c C . c C . B . c C . c C c',.5),c:RP('B c C c C . C c B c C c C . C c',.5)}},
+ celtic:{t:'abc',rh:{a:RP('b 1 2 t 2 1'),b:RP('b c C c f c C c',1,.08),c:RP('b c C f c C')}},
+ viking:{t:'abc',rh:{a:RP('b+f . . . . . b .'),b:RP('b+f . x . b+f . x x'),c:RP('x . x x b . x . x . x x b . x x',.5)}},
+ gregorian:{t:'abc',rh:{a:RP('r . . . . . . .'),b:RP('b+f . . . 2 . t .'),c:RP('b+f . C . b+f . C .')}},
+ moorish:{t:'abc',rh:{a:RP('b . t 2 t 2 1 .'),b:RP('C . c C c . C c'),c:RP('C c c c C c C . C c c c C c C .',.5)}}
+};
+Object.keys(RH).forEach(k=>{const m=MODES[k];m.rh=RH[k].rh;m.tempos=m.tempos.map((t,i)=>[t[0],t[1],RH[k].t[i]]);m.style='rhy'});
 const FS=[['Major',[0,2,4,5,7,9,11]],['Natural minor',[0,2,3,5,7,8,10]],['Dorian',[0,2,3,5,7,9,10]],['Phrygian',[0,1,3,5,7,8,10]],['Lydian',[0,2,4,6,7,9,11]],['Mixolydian',[0,2,4,5,7,9,10]],['Harmonic minor',[0,2,3,5,7,8,11]],['Melodic minor',[0,2,3,5,7,9,11]],['Phrygian dominant',[0,1,4,5,7,8,10]],['Minor pentatonic',[0,3,5,7,10]],['Major pentatonic',[0,2,4,7,9]],['Blues',[0,3,5,6,7,10]]];
 const ROM=['I','♭II','II','♭III','III','IV','♯IV','V','♭VI','VI','♭VII','VII'];
 
-const S={mode:'medieval',key:2,path:[],cur:0,bpm:80,style:'arp',capo:'auto',pi:0,fs:0,fq:'auto',sub:0,fx:'both',playing:false};
+const S={mode:'medieval',key:2,path:[],cur:0,bpm:80,style:'arp',capo:'auto',pi:0,fs:0,fq:'auto',rh:'a',sub:0,fx:'both',playing:false};
 const $=id=>document.getElementById(id), M=()=>{const m=MODES[S.mode];return m.subs?Object.assign({},m,m.subs[S.sub]):m};
 const pcOf=c=>(S.key+c.o)%12, cname=(pc,q)=>NAMES[pc]+SUF[q];
 function shapeFor(sr,q){const k=cname(sr,q);if(OPEN[k])return{f:OPEN[k],open:true};
@@ -151,18 +164,26 @@ function note(m,t,v,mu,si){const s=ctx.createBufferSource();s.buffer=pluckBuf(m)
 function setDrone(){if(!ctx)return;if(drone){drone.g.gain.setTargetAtTime(0,ctx.currentTime,.3);const d=drone;setTimeout(()=>d.o.forEach(o=>o.stop()),1500);drone=null}
  if(!$('drone').checked)return;const g=ctx.createGain(),f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=240;g.gain.value=0;g.gain.setTargetAtTime(.05,ctx.currentTime,.5);
  f.connect(g);g.connect(master);const o=[36+S.key,43+S.key].map(m=>{const x=ctx.createOscillator();x.type='sawtooth';x.frequency.value=440*Math.pow(2,(m-69)/12);x.connect(f);x.start();return x});drone={g,o};}
-function playStep(idx,s,t,dur){const V=voicing(S.path[idx%S.path.length]),ms=V.midis,ss=V.strs,k=ms.length,n=(i,tt,v,mu)=>note(ms[i],tt,v,mu,ss[i]),all=(tt,v,mu)=>ms.forEach((_,i)=>n(i,tt,v,mu));
- if(S.style==='arp'){n(M().arp[s]%k,t,s%4===0?.55:.38)}
- else if(S.style==='strum'){const e={0:[1,.5],3:[0,.32],4:[1,.42],5:[0,.28],7:[0,.3]}[s];if(e){const o=ms.map((_,i)=>i);if(!e[0])o.reverse();o.forEach((i,j)=>n(i,t+j*.022,e[1]))}}
- else if(S.style==='gallop'){if(s%2===0)[0,dur,dur*1.5].forEach((d,j)=>all(t+d,j?.5:.7,true))}
- else if(S.style==='chug'){all(t,s%4===0?.75:.55,true)}
+const curP=()=>{const m=M();return S.style==='rhy'&&m.rh?(m.rh[S.rh]||m.rh.a||null):null};
+function playStep(idx,s,t,dur){const ch=S.path[idx%S.path.length],V=voicing(ch),ms=V.midis,ss=V.strs,k=ms.length,n=(i,tt,v,mu)=>note(ms[i],tt,v,mu,ss[i]),all=(tt,v,mu)=>ms.forEach((_,i)=>n(i,tt,v,mu)),P=curP();
+ if(P){const tt=t+(s%2?P.sw*dur:0),fi=Math.max(1,ms.findIndex(m=>m%12===(pcOf(ch)+7)%12));
+  P.p[s%P.p.length].split('+').forEach(tk=>{
+   if(tk==='b')n(0,tt,.62);else if(tk==='B')n(0,tt,.8);else if(tk==='x')n(0,tt,.7,true);else if(tk==='f')n(fi,tt,.46);else if(tk==='t')n(k-1,tt,.42);
+   else if(tk==='C')ms.forEach((_,i)=>n(i,tt+i*.018,.5));
+   else if(tk==='c'){const o=[];for(let i=k-1;i>=Math.max(0,k-4);i--)o.push(i);o.forEach((i,j)=>n(i,tt+j*.014,.3))}
+   else if(tk==='m')all(tt,.55,true);else if(tk==='r')ms.forEach((_,i)=>n(i,tt+i*.07,.45));else if(/^\d$/.test(tk))n(+tk%k,tt,.4)});return}
+ const st=S.style==='rhy'?'arp':S.style;
+ if(st==='arp'){n(M().arp[s%8]%k,t,s%4===0?.55:.38)}
+ else if(st==='strum'){const e={0:[1,.5],3:[0,.32],4:[1,.42],5:[0,.28],7:[0,.3]}[s%8];if(e){const o=ms.map((_,i)=>i);if(!e[0])o.reverse();o.forEach((i,j)=>n(i,t+j*.022,e[1]))}}
+ else if(st==='gallop'){if(s%2===0)[0,dur,dur*1.5].forEach((d,j)=>all(t+d,j?.5:.7,true))}
+ else if(st==='chug'){all(t,s%4===0?.75:.55,true)}
  else{if(s===0)ms.forEach((_,i)=>n(i,t+i*.07,.45));if(s===4){n(0,t,.4);n(k-1,t+.03,.35)}}}
 function audition(ch){initAudio();const V=voicing(ch),t=ctx.currentTime+.02;V.midis.forEach((m,i)=>note(m,t+i*.05,.45,false,V.strs[i]));}
 
 /* ---------- player ---------- */
 let timer=null,nextT=0,step=0,pidx=0,vis=[];
-function sched(){const dur=60/S.bpm/2;while(nextT<ctx.currentTime+.15){playStep(pidx,step,nextT,dur);if(step===0)vis.push({t:nextT,i:pidx%S.path.length});
- step++;nextT+=dur;if(step===8){step=0;pidx=(pidx+1)%S.path.length}}}
+function sched(){const P=curP(),len=P?P.p.length:8,dur=60/S.bpm/2*(P?P.sd:1);while(nextT<ctx.currentTime+.15){playStep(pidx,step,nextT,dur);if(step===0)vis.push({t:nextT,i:pidx%S.path.length});
+ step++;nextT+=dur;if(step>=len){step=0;pidx=(pidx+1)%S.path.length}}}
 let rafOn=false;const kick=()=>{if(!rafOn){rafOn=true;requestAnimationFrame(raf)}};
 function fire(si){const el=$('sl'+si),ft=$('ft'+si);if(!el)return;const a=S.fx==='both'||S.fx==='anim',c=S.fx==='both'||S.fx==='color';
  [el,ft].forEach(x=>x&&x.classList.remove('ha','hc'));void el.getBoundingClientRect();if(a)el.classList.add('ha');if(c){el.classList.add('hc');ft&&ft.classList.add('hc')}}
@@ -212,16 +233,16 @@ function renderStaff(){const c=S.path[S.cur],yb=105,hs=6,Y=s=>yb-(s-30)*hs,L='CD
  $('staff').innerHTML=h;}
 function renderInfo(){const m=M(),n=m.iv.map(i=>NAMES[(S.key+i)%12]);$('scale').textContent=`${NAMES[S.key]} ${m.scale}`;$('notes').textContent=n.join(' · ');}
 function renderControls(){$('modes').innerHTML=Object.entries(MODES).map(([k,v])=>`<button data-m="${k}" class="${k===S.mode?'act':''}">${v.label}</button>`).join('');
- $('tempos').innerHTML=M().tempos.map(([n,b])=>`<button data-b="${b}" class="${b===S.bpm?'act':''}">${n} ${b}</button>`).join('');
+ $('tempos').innerHTML=M().tempos.map(([n,b,r])=>`<button data-b="${b}" data-r="${r||''}" class="${b===S.bpm?'act':''}">${n} ${b}</button>`).join('');
  $('capo').value=S.capo;$('fx').value=S.fx;const mm=MODES[S.mode];$('subs').style.display=mm.subs?'flex':'none';
  $('subs').innerHTML=mm.subs?mm.subs.map((x,i)=>`<button data-s="${i}" class="${i===S.sub?'act':''}">${x.n}</button>`).join(''):'';$('key').value=S.key;$('freerow').style.display=M().free?'flex':'none';$('fscale').value=S.fs;
  $('fq').innerHTML=[['auto','Auto'],['maj','Major'],['m','Minor'],['7','7th'],['m7','m7'],['maj7','maj7']].map(([q,n])=>`<button data-q="${q}" class="${q===S.fq?'act':''}">${n}</button>`).join('');$('style').value=S.style;$('bpm').value=S.bpm;$('bpmv').textContent=S.bpm;}
 function renderCurrent(){renderCircle();renderChips();renderTab();renderStaff()}
 function renderAll(){renderControls();renderInfo();renderCurrent()}
-function setMode(k,sub=0){S.mode=k;S.sub=sub;applyFree();const m=M();S.key=m.key;S.bpm=m.tempos[1][1];S.style=m.style;S.pi=0;S.path=m.pre[0].map(mk);S.cur=0;S.capo=m.maiden?'0':'auto';setDrone();renderAll();
+function setMode(k,sub=0){S.mode=k;S.sub=sub;applyFree();const m=M();S.key=m.key;S.bpm=m.tempos[1][1];S.style=m.style;S.rh=(m.tempos[1]||[])[2];S.pi=0;S.path=m.pre[0].map(mk);S.cur=0;S.capo=m.maiden?'0':'auto';setDrone();renderAll();
  say(m.free?'Free mode: every chord is open. Green rings suggest what fits the scale; dashed ones are outside it.':m.maiden?`${m.n}: ${m.note} An approximation of the style, not note for note.`:`${m.label}: a suggested loop is loaded. Change it freely.`)}
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)};
-$('tempos').onclick=e=>{const b=e.target.closest('button');if(b){S.bpm=+b.dataset.b;renderControls()}};
+$('tempos').onclick=e=>{const b=e.target.closest('button');if(b){S.bpm=+b.dataset.b;if(b.dataset.r)S.rh=b.dataset.r;renderControls()}};
 $('bpm').oninput=e=>{S.bpm=+e.target.value;renderControls()};
 $('key').onchange=e=>{S.key=+e.target.value;setDrone();renderAll()};
 $('capo').onchange=e=>{S.capo=e.target.value;renderCurrent()};
