@@ -57,7 +57,7 @@ input[type=range]{accent-color:var(--amber)}
  <div class="row" id="modes"></div>
  <div class="row" id="subs" style="display:none"></div>
  <div class="row"><label>Key <select id="key"></select></label><label>Capo <select id="capo"></select></label><label>Pattern <select id="style"><option value="rhy">Mode rhythm</option><option value="arp">Arpeggio</option><option value="strum">Strum</option><option value="pulse">Slow roll</option><option value="gallop">Gallop (muted)</option><option value="chug">Chug (muted)</option></select></label><label>Tab FX <select id="fx"><option value="both">Animation + color</option><option value="anim">Animation only</option><option value="color">Color only</option><option value="off">Off</option></select></label><label><input type="checkbox" id="drone"> Drone</label></div>
- <div class="row" id="rifrow"><label>Play <select id="rmode"><option value="chords">Chords</option><option value="riff">Riff / mini solo</option></select></label><label>Riff <select id="rsel"></select></label><label>Backing <select id="back"><option value="bass">Bass</option><option value="chord">Chord</option><option value="off">None</option></select></label></div>
+ <div class="row" id="rifrow"><label>Play <select id="rmode"><option value="chords">Chords</option><option value="riff">Riff / mini solo</option></select></label><label>Source <select id="rk"><option value="preset">Preset riffs</option><option value="riff">Random riff</option><option value="solo">Random solo</option></select></label><label id="rsl">Riff <select id="rsel"></select></label><label>Backing <select id="back"><option value="bass">Bass</option><option value="chord">Chord</option><option value="off">None</option></select></label><button id="newriff">🎲 New</button><label><input type="checkbox" id="vary" checked> Vary every loop</label></div>
  <div class="row" id="freerow" style="display:none"><label>Scale <select id="fscale"></select></label><span class="row" id="fq" style="margin:0"></span></div>
  <div id="scale"></div><div id="notes"></div>
  <div class="row" id="tempos"></div>
@@ -159,7 +159,7 @@ Object.keys(RF).forEach(k=>{MODES[k].riffs=RF[k]});
 const FS=[['Major',[0,2,4,5,7,9,11]],['Natural minor',[0,2,3,5,7,8,10]],['Dorian',[0,2,3,5,7,9,10]],['Phrygian',[0,1,3,5,7,8,10]],['Lydian',[0,2,4,6,7,9,11]],['Mixolydian',[0,2,4,5,7,9,10]],['Harmonic minor',[0,2,3,5,7,8,11]],['Melodic minor',[0,2,3,5,7,9,11]],['Phrygian dominant',[0,1,4,5,7,8,10]],['Minor pentatonic',[0,3,5,7,10]],['Major pentatonic',[0,2,4,7,9]],['Blues',[0,3,5,6,7,10]]];
 const ROM=['I','♭II','II','♭III','III','IV','♯IV','V','♭VI','VI','♭VII','VII'];
 
-const S={mode:'medieval',key:2,path:[],cur:0,bpm:80,style:'arp',capo:'auto',pi:0,fs:0,fq:'auto',rh:'a',riffOn:false,ri:0,back:'bass',sub:0,fx:'both',playing:false};
+const S={mode:'medieval',key:2,path:[],cur:0,bpm:80,style:'arp',capo:'auto',pi:0,fs:0,fq:'auto',rh:'a',riffOn:false,ri:0,back:'bass',rk:'preset',seed:1234,vary:true,sub:0,fx:'both',playing:false};
 const $=id=>document.getElementById(id), M=()=>{const m=MODES[S.mode];return m.subs?Object.assign({},m,m.subs[S.sub]):m};
 const pcOf=c=>(S.key+c.o)%12, cname=(pc,q)=>NAMES[pc]+SUF[q];
 function shapeFor(sr,q){const k=cname(sr,q);if(OPEN[k])return{f:OPEN[k],open:true};
@@ -197,7 +197,7 @@ function setDrone(){if(!ctx)return;if(drone){drone.g.gain.setTargetAtTime(0,ctx.
  f.connect(g);g.connect(master);const o=[36+S.key,43+S.key].map(m=>{const x=ctx.createOscillator();x.type='sawtooth';x.frequency.value=440*Math.pow(2,(m-69)/12);x.connect(f);x.start();return x});drone={g,o};}
 const curP=()=>{const m=M();return S.style==='rhy'&&m.rh?(m.rh[S.rh]||m.rh.a||null):null};
 function playStep(idx,s,t,dur){const ch=S.path[idx%S.path.length],V=voicing(ch),ms=V.midis,ss=V.strs,k=ms.length,n=(i,tt,v,mu)=>note(ms[i],tt,v,mu,ss[i]),all=(tt,v,mu)=>ms.forEach((_,i)=>n(i,tt,v,mu)),P=curP(),R=S.riffOn?curR():null;
- if(R){const bar=riffBar(ch,R),tt=t+(s%2?R.sw*dur:0);(bar[s%bar.length]||[]).forEach(o=>note(o.m,tt,s%4===0?.62:.5,false,o.si,s));
+ if(R){const bar=riffBar(ch,R,idx),tt=t+(s%2?R.sw*dur:0);(bar[s%bar.length]||[]).forEach(o=>note(o.m,tt,s%4===0?.62:.5,false,o.si,s));
   if(s===0&&S.back==='bass')note(ms[0],t,.3);if(s===0&&S.back==='chord')ms.forEach((_,i)=>note(ms[i],t+i*.02,.22));return}
  if(P){const tt=t+(s%2?P.sw*dur:0),fi=Math.max(1,ms.findIndex(m=>m%12===(pcOf(ch)+7)%12));
   P.p[s%P.p.length].split('+').forEach(tk=>{
@@ -216,12 +216,12 @@ function audition(ch){initAudio();const V=voicing(ch),t=ctx.currentTime+.02;V.mi
 /* ---------- player ---------- */
 let timer=null,nextT=0,step=0,pidx=0,vis=[];
 function sched(){const R=S.riffOn?curR():null,P=R||curP(),len=P?P.p.length:8,dur=60/S.bpm/2*(P?P.sd:1);while(nextT<ctx.currentTime+.15){playStep(pidx,step,nextT,dur);if(step===0)vis.push({t:nextT,i:pidx%S.path.length});
- step++;nextT+=dur;if(step>=len){step=0;pidx=(pidx+1)%S.path.length}}}
+ step++;nextT+=dur;if(step>=len){step=0;pidx=(pidx+1)%S.path.length;if(pidx===0&&S.vary&&S.riffOn){if(S.rk==='preset')S.ri=(S.ri+1)%Math.max(1,(M().riffs||[]).length);else S.seed=(Math.imul(S.seed,1664525)+1013904223)>>>0}}}}
 let rafOn=false;const kick=()=>{if(!rafOn){rafOn=true;requestAnimationFrame(raf)}};
 function fire(si,st){const el=$('sl'+si),ft=$('ft'+si);if(!el)return;const a=S.fx==='both'||S.fx==='anim',c=S.fx==='both'||S.fx==='color';
  [el,ft].forEach(x=>x&&x.classList.remove('ha','hc'));void el.getBoundingClientRect();if(a)el.classList.add('ha');if(c){el.classList.add('hc');ft&&ft.classList.add('hc')}
  if(st!==undefined)document.querySelectorAll('#tab .rf'+st).forEach(x=>{x.classList.remove('hc');void x.getBoundingClientRect();if(c)x.classList.add('hc')})}
-function raf(){while(vis.length&&vis[0].t<=ctx.currentTime){S.cur=vis.shift().i;renderCurrent()}
+function raf(){while(vis.length&&vis[0].t<=ctx.currentTime){S.cur=vis.shift().i;renderCurrent();syncRiffUI()}
  while(hits.length&&hits[0].t<=ctx.currentTime){const h=hits.shift();fire(h.si,h.st)}
  if(S.playing||hits.length||vis.length)requestAnimationFrame(raf);else rafOn=false}
 function play(from){if(!S.path.length){say('Click a chord on the circle first.');return}
@@ -232,15 +232,43 @@ $('play').onclick=()=>S.playing?pause():play();
 $('start').onclick=()=>{pause();play(0)};
 
 /* ---------- rendering ---------- */
-const curR=()=>{const m=M(),l=m.riffs||[],r=l[S.ri]||l[0];if(!r)return null;const o=RP(r[1],r[2]||1,r[3]||0);o.name=r[0];return o};
+const GEN={
+ medieval:{N:8,sd:1,sw:.1,rest:.25,leap:.1,rep:1,ct:.5,amp:3},dark:{N:8,sd:1,sw:0,rest:.4,leap:.1,rep:1,ct:.4,amp:2},
+ england:{N:8,sd:1,sw:.05,rest:.2,leap:.1,rep:1,ct:.5,amp:3},classic:{N:16,sd:.5,sw:0,rest:.03,leap:.05,rep:1,ct:.4,amp:4},
+ andean:{N:8,sd:1,sw:0,rest:.3,leap:.15,rep:1,ct:.4,amp:2},celtic:{N:8,sd:1,sw:.08,rest:.1,leap:.1,rep:1,ct:.4,amp:3},
+ viking:{N:8,sd:1,sw:0,rest:.4,leap:.3,rep:1,ct:.6,amp:2},gregorian:{N:8,sd:1,sw:0,rest:.45,leap:.05,rep:1,ct:.5,amp:2},
+ moorish:{N:16,sd:.5,sw:0,rest:.1,leap:.1,rep:1,ct:.3,amp:3},free:{N:8,sd:1,sw:0,rest:.2,leap:.1,rep:1,ct:.4,amp:3},
+ maiden:{N:8,sd:1,sw:0,rest:.15,leap:.2,rep:1,ct:.5,amp:3},rainbow:{N:8,sd:1,sw:0,rest:.2,leap:.15,rep:1,ct:.5,amp:3},
+ black:[{N:16,sd:.5,sw:0,rest:0,leap:.25,rep:4,ct:.5,amp:3},{N:16,sd:.5,sw:0,rest:0,leap:.3,rep:4,ct:.5,amp:3},{N:8,sd:1,sw:0,rest:.4,leap:.1,rep:1,ct:.4,amp:2},{N:8,sd:1,sw:0,rest:.5,leap:.1,rep:1,ct:.5,amp:2}]
+};
+let genC={};
+function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^a>>>15,1|a);t=(t+Math.imul(t^t>>>7,61|t))^t;return((t^t>>>14)>>>0)/4294967296}}
+function genR(m){const g=Array.isArray(GEN[S.mode])?GEN[S.mode][S.sub]:GEN[S.mode];if(!g)return null;
+ const nb=Math.max(1,S.path.length),key=[S.mode,S.sub,S.rk,S.seed,S.key,nb,S.fs].join('|');if(genC.key===key)return genC.r;
+ const L=m.iv.length,top=2*L-1,r=rng(S.seed+nb*7+S.sub*13),N=g.N,rp=g.rep,npb=N/rp,Mn=Math.max(2,Math.round(npb/2)),
+  clamp=d=>Math.max(0,Math.min(top,d)),pick=a=>a[Math.floor(r()*a.length)],tk=d=>d<L?'s'+d:'s'+(d-L)+'^',ctk=()=>'c'+pick([0,1,1,2])+(r()<.4?'^':''),
+  stepD=()=>r()<g.leap?pick([-4,-3,3,4]):pick([-2,-1,-1,0,1,1,2]);
+ let cur=clamp(L-1+pick([0,1,2]));const notes=[];
+ if(S.rk==='riff'){const mot=[];for(let i=0;i<Mn;i++){if(i>0&&r()<g.rest)mot.push(null);else{if(i>0)cur=clamp(cur+stepD());mot.push(cur)}}
+  const sh=[0,0,2,-1,0,1,-2];
+  for(let b=0;b<nb;b++){const bar=[];for(let h=0;h<2;h++){const o=(b+h===0)?0:pick(sh);
+   mot.forEach((d,i)=>{let t=d==null?'.':tk(clamp(d+o));if(d!=null&&i===0&&r()<g.ct)t=ctk();bar.push(t)})}
+   while(bar.length<npb)bar.push('.');bar.length=npb;notes.push(bar)}}
+ else{for(let b=0;b<nb;b++){const bar=[];for(let i=0;i<npb;i++){const q=(b*npb+i)/(nb*npb),tg=L-1+Math.round(g.amp*(.5+Math.sin(Math.PI*q)));
+   cur=clamp(Math.round(cur+(tg-cur)*.35)+stepD());bar.push(i>0&&r()<g.rest?'.':(i%(npb/2)===0&&r()<g.ct?ctk():tk(cur)))}notes.push(bar)}}
+ notes.forEach(b=>{if(b[0]==='.')b[0]='c0'});notes[nb-1][npb-1]=r()<.5?'c0':'s0';
+ const bars=notes.map(b=>b.flatMap(t=>Array(rp).fill(t)));
+ const R={p:bars[0],bars,sd:g.sd,sw:g.sw,name:S.rk==='solo'?'Random solo':'Random riff'};genC={key,r:R};return R}
+const curR=()=>{const m=M();if(S.rk!=='preset'){const g=genR(m);if(g)return g}const l=m.riffs||[],r=l[S.ri]||l[0];if(!r)return null;const o=RP(r[1],r[2]||1,r[3]||0);o.name=r[0];return o};
+function syncRiffUI(){$('rsel').value=S.ri;$('newriff').textContent='🎲 New ('+(S.seed%1000)+')'}
 function riffNote(tk,ch){const mt=/^([sc])(\d+)([\^v]?)$/.exec(tk);if(!mt)return null;let m;
  if(mt[1]==='s'){const iv=M().iv,L=iv.length,t0=52+((S.key-4+12)%12),d=+mt[2];m=t0+12*Math.floor(d/L)+iv[d%L]}
  else{const q=ch.q,I=q==='pw'?[0,7,12]:(q==='m'||q==='m7')?[0,3,7,12]:[0,4,7,12];m=52+((pcOf(ch)-4+12)%12)+I[Math.min(+mt[2],I.length-1)]}
  return mt[3]==='^'?m+12:mt[3]==='v'?m-12:m}
 function fretFor(m,pos,pv){while(m<40)m+=12;while(m>81)m-=12;let b=null;
  for(let si=0;si<6;si++){const f=m-TUNE[si];if(f<0||f>17)continue;const c=Math.abs(f-pos)+(f===0?-1.5:0)+(pv==null?0:Math.abs(si-pv)*.3);if(!b||c<b.c)b={si,f,c}}return b}
-function riffBar(ch,R){let pos=5,pv=null;return R.p.map(st=>st.split('+').map(tk=>{const m=riffNote(tk,ch);if(m==null)return null;const b=fretFor(m,pos,pv);if(b.f>0)pos=b.f;pv=b.si;return{m:TUNE[b.si]+b.f,si:b.si,f:b.f}}).filter(Boolean))}
-function renderRiffTab(){const c=S.path[S.cur],R=curR(),bar=riffBar(c,R),N=R.p.length,X=st=>40+st*(206/N);let h='';
+function riffBar(ch,R,idx){const pat=R.bars?R.bars[(idx||0)%R.bars.length]:R.p;let pos=5,pv=null;return pat.map(st=>st.split('+').map(tk=>{const m=riffNote(tk,ch);if(m==null)return null;const b=fretFor(m,pos,pv);if(b.f>0)pos=b.f;pv=b.si;return{m:TUNE[b.si]+b.f,si:b.si,f:b.f}}).filter(Boolean))}
+function renderRiffTab(){const c=S.path[S.cur],R=curR(),bar=riffBar(c,R,S.cur),N=R.p.length,X=st=>40+st*(206/N);let h='';
  for(let i=0;i<6;i++){const y=22+i*17;h+=`<line id="sl${5-i}" class="str" style="--c:${SC[5-i]}" x1="30" y1="${y}" x2="250" y2="${y}"/><text x="14" y="${y+4}" fill="#8d7c62" font-size="12">${['e','B','G','D','A','E'][i]}</text>`}
  for(let st=0;st<N;st+=N>=16?4:2)h+=`<line x1="${X(st)-7}" y1="16" x2="${X(st)-7}" y2="108" stroke="#4a3a2c"/>`;
  bar.forEach((ns,st)=>ns.forEach(o=>{const y=22+(5-o.si)*17,x=X(st);h+=`<rect x="${x-8}" y="${y-8}" width="16" height="16" fill="#14100d"/><text class="fn rf${st}" style="--c:${SC[o.si]}" x="${x}" y="${y+5}" text-anchor="middle" fill="#e3a23c" font-size="${N>8?11:14}">${o.f}</text>`}));
@@ -250,7 +278,7 @@ function headSvg(m,x){const L='CDEFGAB',Y=s=>105-(s-30)*6,nm=NAMES[m%12],oct=Mat
  for(let s=40;s<=st;s+=2)h+=`<line x1="${x-11}" x2="${x+11}" y1="${Y(s)}" y2="${Y(s)}" stroke="#8d7c62"/>`;
  h+=`<ellipse cx="${x}" cy="${y}" rx="6" ry="4.6" fill="#e3a23c" transform="rotate(-20 ${x} ${y})"/>`;
  if(nm[1])h+=`<text x="${x-17}" y="${y+5}" fill="#dcc9a0" font-size="14">${nm[1]==='b'?'♭':'♯'}</text>`;return h}
-function renderRiffStaff(){const c=S.path[S.cur],bar=riffBar(c,curR()),N=bar.length;let h='';
+function renderRiffStaff(){const c=S.path[S.cur],bar=riffBar(c,curR(),S.cur),N=bar.length;let h='';
  for(let s=30;s<=38;s+=2)h+=`<line x1="20" x2="250" y1="${105-(s-30)*6}" y2="${105-(s-30)*6}" stroke="#8d7c62"/>`;
  h+=`<text x="22" y="${105-6+4}" font-size="52" fill="#dcc9a0">𝄞</text>`;
  bar.forEach((ns,st)=>ns.forEach(o=>{h+=headSvg(o.m,78+st*(165/N))}));$('staff').innerHTML=h}
@@ -291,7 +319,7 @@ function renderInfo(){const m=M(),n=m.iv.map(i=>NAMES[(S.key+i)%12]);$('scale').
 function renderControls(){$('modes').innerHTML=Object.entries(MODES).map(([k,v])=>`<button data-m="${k}" class="${k===S.mode?'act':''}">${v.label}</button>`).join('');
  $('tempos').innerHTML=M().tempos.map(([n,b,r])=>`<button data-b="${b}" data-r="${r||''}" class="${b===S.bpm?'act':''}">${n} ${b}</button>`).join('');
  $('capo').value=S.capo;$('fx').value=S.fx;const rf=M().riffs||[];$('rifrow').style.display=rf.length?'flex':'none';
- $('rsel').innerHTML=rf.map((r,i)=>`<option value="${i}">${r[0]}</option>`).join('');$('rsel').value=S.ri;$('rmode').value=S.riffOn?'riff':'chords';$('back').value=S.back;const mm=MODES[S.mode];$('subs').style.display=mm.subs?'flex':'none';
+ $('rsel').innerHTML=rf.map((r,i)=>`<option value="${i}">${r[0]}</option>`).join('');$('rsel').value=S.ri;$('rmode').value=S.riffOn?'riff':'chords';$('back').value=S.back;$('rk').value=S.rk;$('rsl').style.display=S.rk==='preset'?'':'none';$('newriff').style.display=S.rk==='preset'?'none':'';$('newriff').textContent='🎲 New ('+(S.seed%1000)+')';$('vary').checked=S.vary;const mm=MODES[S.mode];$('subs').style.display=mm.subs?'flex':'none';
  $('subs').innerHTML=mm.subs?mm.subs.map((x,i)=>`<button data-s="${i}" class="${i===S.sub?'act':''}">${x.n}</button>`).join(''):'';$('key').value=S.key;$('freerow').style.display=M().free?'flex':'none';$('fscale').value=S.fs;
  $('fq').innerHTML=[['auto','Auto'],['maj','Major'],['m','Minor'],['7','7th'],['m7','m7'],['maj7','maj7']].map(([q,n])=>`<button data-q="${q}" class="${q===S.fq?'act':''}">${n}</button>`).join('');$('style').value=S.style;$('bpm').value=S.bpm;$('bpmv').textContent=S.bpm;}
 function renderCurrent(){renderCircle();renderChips();renderTab();renderStaff()}
@@ -315,6 +343,7 @@ $('fscale').onchange=e=>{S.fs=+e.target.value;applyFree();renderAll()};
 $('fq').onclick=e=>{const b=e.target.closest('button');if(b){S.fq=b.dataset.q;renderAll()}};
 $('subs').onclick=e=>{const b=e.target.closest('button');if(b)setMode(S.mode,+b.dataset.s)};
 $('rmode').onchange=e=>{S.riffOn=e.target.value==='riff';renderAll()};$('rsel').onchange=e=>{S.ri=+e.target.value;renderAll()};$('back').onchange=e=>{S.back=e.target.value};
+$('rk').onchange=e=>{S.rk=e.target.value;renderAll()};$('newriff').onclick=()=>{S.seed=(Math.random()*1e9)|0;S.riffOn=true;renderAll();if(!S.playing)play(S.cur)};$('vary').onchange=e=>{S.vary=e.target.checked};
 $('fx').onchange=e=>{S.fx=e.target.value};
 setMode('medieval');
 </script></body></html>
